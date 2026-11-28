@@ -533,7 +533,7 @@ const ROWS=[0,1,2,3,4,5,6,8,9], MORN=[0,1,2,3,6,9];
 const WD=['dom','lun','mar','mié','jue','vie','sáb'], WDL=['','Lunes','Martes','Miércoles','Jueves','Viernes'];
 const AB={V:'Vacaciones',B:'Baja',R:'Reducción',L:'Libre'}, ABO=['','V','B','R','L'];
 const DEF={people:[{id:'A',name:'Álvarez',color:'#dbe8de'},{id:'H',name:'Hernández',color:'#dfe3f4'},{id:'B',name:'Benejam',color:'#f5e2c6'},{id:'SU',name:'Sureda',color:'#efdfea'},{id:'GM',name:'Reyes',color:'#e3eed2'}],
- libres:{A:[5],H:[5],B:[3],SU:[],GM:[]},q3:'B,H',q8:'SU,A',sust:'A,SU,GM,H,B',qtarde:'SU+GM/A',
+ libres:{A:[5],H:[5],B:[3],SU:[],GM:[]},q3:'B',q8:'',equi:'H,A,SU',sust:'A,SU,GM,H,B',qtarde:'SU+GM/A',
  tarde:{1:{c:'B',p:'H'},2:{c:'',p:''},3:{c:'',p:'SU/A'},4:{c:'A',p:''},5:{c:'',p:''}},
  gab:[3,4],cmin:{1:0,2:0,3:1,4:1,5:1},cmax:{1:2,2:2,3:2,4:2,5:1},
  pref:{1:{A:6,H:3,B:3,SU:6,GM:3},2:{A:6,H:3,B:3,SU:6,GM:3},3:{A:6,H:3,B:6,SU:3,GM:2},4:{A:6,H:3,B:6,SU:3,GM:2},5:{A:6,H:6,B:3,SU:6,GM:6}},
@@ -596,10 +596,11 @@ function generate(){const cells={},cnt={},wdc={};let qtk=0,gmTue=null;const G=cf
   if(M.fest[d]){ROWS.forEach(r=>cells[d+'|'+r]={people:[],note:'FESTIVO'});continue}
   const ab=M.aus[d]||{};const off=ids().filter(p=>ab[p]||(cfg.libres[p]||[]).includes(w));const avail=ids().filter(p=>!off.includes(p));
   const used=new Set(),q=M.qx[d]||{};
+  const tot=p=>c(p,0)+c(p,1);const pickQ=(room,n)=>{const other=room?0:1;const o=parseList(room?cfg.q8:cfg.q3).filter(p=>avail.includes(p)&&!used.has(p)).slice(0,n);const eq=parseList(cfg.equi);const pool=eq.filter(p=>avail.includes(p)&&!used.has(p)&&!o.includes(p)).sort((x,y)=>(tot(x)-tot(y))||((c(x,room)-c(x,other))-(c(y,room)-c(y,other)))||(eq.indexOf(x)-eq.indexOf(y)));for(const p of pool){if(o.length>=n)break;o.push(p)}for(const p of[...parseList(cfg.sust),...ids()]){if(o.length>=n)break;if(avail.includes(p)&&!used.has(p)&&!o.includes(p))o.push(p)}o.forEach(p=>used.add(p));return o};
   const pick=(pref,n)=>{const o=[];for(const p of[...parseList(pref),...parseList(cfg.sust),...ids()]){if(o.length>=n)break;if(avail.includes(p)&&!used.has(p)&&!o.includes(p))o.push(p)}o.forEach(p=>used.add(p));return o};
   const noQ=room=>(room==='3'&&q.q3t)?'Solo tarde':(cfg.qDias||[]).includes(w)?'Sin quirófano':'';
-  if(q.q3m)put(0,pick(cfg.q3,2));else{const n=noQ('3');if(n)put(0,[],n)}
-  if(q.q8m)put(1,pick(cfg.q8,2));else{const n=noQ('8');if(n)put(1,[],n)}
+  if(q.q3m&&q.q8m){const a=pickQ(0,2),b=pickQ(1,2);put(0,a);put(1,b)}else if(q.q3m)put(0,pickQ(0,2));else{const n=noQ('3');if(n)put(0,[],n)}
+  if(q.q8m){if(!q.q3m)put(1,pickQ(1,2))}else{const n=noQ('8');if(n)put(1,[],n)}
   if(G&&w===1&&q.q3m&&!q.q8m&&avail.includes(G)&&!used.has(G)){off.push(G);used.add(G);gmTue=addD(d,1)}
   const R=avail.filter(p=>!used.has(p)),n=R.length,gabDay=(cfg.gab||[]).includes(w),cmin=+(cfg.cmin[w]||0),cmax=+(cfg.cmax[w]||0);
   const sl=[6];for(let i=0;i<cmin;i++)sl.push(3);
@@ -665,7 +666,8 @@ function viewS(){const pp=cfg.people;const sel=(name,val,opts)=>`<select data-s=
  <div class="set"><div><h2>Urólogos</h2><table class="st"><tr><th>Sigla</th><th>Nombre</th><th>Color</th></tr>${pp.map((p,i)=>`<tr><td><input type="text" data-p="${i}|id" value="${esc(p.id)}" size="3" aria-label="Sigla"></td><td><input type="text" data-p="${i}|name" value="${esc(p.name)}" aria-label="Nombre"></td><td><input type="color" data-p="${i}|color" value="${esc(p.color)}" aria-label="Color"></td><td><button class="btn" data-pdel="${i}" aria-label="Quitar">×</button></td></tr>`).join('')}</table>
   <div class="row"><button class="btn" id="padd">Añadir urólogo</button></div>
   <h2 style="margin-top:16px">Libres fijos</h2><table class="st"><tr><th></th>${[1,2,3,4,5].map(w=>`<th>${WD[w]}</th>`).join('')}</tr>${pp.map(p=>`<tr><td>${chip(p.id)}</td>${[1,2,3,4,5].map(w=>`<td><input type="checkbox" data-lib="${esc(p.id)}|${w}" ${(cfg.libres[p.id]||[]).includes(w)?'checked':''} aria-label="${esc(p.id)} libre ${WDL[w]}"></td>`).join('')}</tr>`).join('')}</table></div>
- <div><h2>Quirófanos</h2><label>Pareja de Quirófano 3</label><input type="text" data-s="q3" value="${esc(cfg.q3)}"><label>Pareja de Quirófano 8</label><input type="text" data-s="q8" value="${esc(cfg.q8)}">
+ <div><h2>Quirófanos</h2><label>Fijos en Quirófano 3</label><input type="text" data-s="q3" value="${esc(cfg.q3)}"><label>Fijos en Quirófano 8</label><input type="text" data-s="q8" value="${esc(cfg.q8)}">
+  <label>Reparto equitativo de Q3 y Q8 entre</label><input type="text" data-s="equi" value="${esc(cfg.equi)}"><div class="hint">Completan los quirófanos el que lleve menos en el mes, alternando Q3 y Q8.</div>
   <label>Sustitutos, por orden</label><input type="text" data-s="sust" value="${esc(cfg.sust)}">
   <label>Quirófano de tarde (peonada)</label><input type="text" data-s="qtarde" value="${esc(cfg.qtarde)}"><div class="hint">«+» separa personas, «/» alterna cada vez. SU+GM/A = Sureda con Reyes y Álvarez alternando.</div>
   <label>Lunes con solo Q3: libra y pasa consulta de tarde el martes</label>${sel('gmRule',cfg.gmRule,[['','Nadie'],...pp.map(p=>[p.id,p.id+' '+p.name])])}
@@ -799,7 +801,7 @@ render();
 (async()=>{
  const u=window.claude?.use?window.claude.use.bind(window.claude):null;
  if(u){[db,sample,downloads]=await Promise.all([u('db').catch(()=>null),u('sample').catch(()=>null),u('downloads').catch(()=>null)])}
- const sc=await readDoc('config/ajustes');if(sc&&sc.people)cfg=Object.assign(clone(DEF),sc);
+ const sc=await readDoc('config/ajustes');if(sc&&sc.people){cfg=Object.assign(clone(DEF),sc);if(sc.equi===undefined){cfg.q3=DEF.q3;cfg.q8=DEF.q8;cfg.equi=DEF.equi}}
  if(sample&&sample.limits){try{const l=await sample.limits();if(l&&l.images===false)sample=null}catch(e){}}
  await loadMonth()})();
 }
